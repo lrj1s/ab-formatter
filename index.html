@@ -1,0 +1,96 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>ABTestGuide → Your Format</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body{font-family:system-ui,Arial,sans-serif;max-width:760px;margin:40px auto;padding:0 16px}
+    textarea{width:100%;height:260px}
+    input[type=text]{width:100%}
+    .mono{white-space:pre-wrap;border:1px solid #ddd;padding:12px;border-radius:8px}
+    button{padding:8px 12px;margin-top:8px;cursor:pointer}
+    label{font-weight:600;display:block;margin-top:12px}
+    small{color:#666}
+  </style>
+</head>
+<body>
+  <h1>ABTestGuide → Your Format</h1>
+  <p>Paste an ABTestGuide URL, set dates, and click <b>Build</b>. Then copy the result into your doc/slides.</p>
+  <label>ABTestGuide URL</label>
+  <input id="url" type="text" placeholder="https://abtestguide.com/calc/?ua=875&ub=611&ca=26&cb=45&tail=2&sig=99" />
+  <div>
+    <label>Date range</label>
+    <input id="start" type="text" value="8/1" style="width:120px" /> —
+    <input id="end" type="text" value="8/6" style="width:120px" />
+    <div><small>Tip: You can leave these as-is or set exact dates like 2025-08-01 — 2025-08-06.</small></div>
+  </div>
+  <button id="build">Build</button>
+  <button id="copy" disabled>Copy</button>
+
+  <h3>Output</h3>
+  <div id="out" class="mono"></div>
+
+<script>
+function pct(x){ return (x*100).toFixed(2) + " %"; }
+function erf(x){ const s=Math.sign(x); x=Math.abs(x);
+  const a1=0.254829592,a2=-0.284496736,a3=1.421413741,a4=-1.453152027,a5=1.061405429,p=0.3275911;
+  const t=1/(1+p*x); const y=1-((((a5*t+a4)*t+a3)*t+a2)*t+a1)*t*Math.exp(-x*x); return s*y; }
+const phi = x => 0.5*(1+erf(x/Math.SQRT2));
+
+document.getElementById('build').onclick = () => {
+  const urlStr = document.getElementById('url').value.trim();
+  const start = document.getElementById('start').value.trim() || "8/1";
+  const end   = document.getElementById('end').value.trim() || "8/6";
+  let ua,ub,ca,cb;
+  try{
+    const u = new URL(urlStr);
+    ua = Number(u.searchParams.get('ua'));
+    ub = Number(u.searchParams.get('ub'));
+    ca = Number(u.searchParams.get('ca'));
+    cb = Number(u.searchParams.get('cb'));
+  } catch(e){
+    alert('Invalid URL'); return;
+  }
+  if(![ua,ub,ca,cb].every(Number.isFinite) || ua<=0 || ub<=0){ alert('Missing/invalid ua, ub, ca, cb'); return; }
+
+  // IMPORTANT: Group A = "Opened", Group B = "No open" (labels fixed)
+  const crA = ca/ua, crB = cb/ub;
+  const absLift = crB - crA;
+  const relLift = absLift / crA;
+  const pPool = (ca+cb)/(ua+ub);
+  const se = Math.sqrt(pPool*(1-pPool)*(1/ua + 1/ub));
+  const z = (crB - crA)/se;
+  const isSig99 = Math.abs(z) >= 2.5758293035489004;
+
+  const text =
+`**Objective:** Assess whether opening at least one “Abandon” email drives users to resume Guided Setup enough to trigger a status change over those who do not engage with the emails at all.  
+**Measure:** Count of status changes (Abandon → Incomplete or Complete).  
+**Cohort data ${start} - ${end}:**  
+• **Group A (Opened ≥ 1 Abandon email):**  
+  ◦ ${ua} users  
+  ◦ ${ca} status changes  
+  ◦ ${pct(crA)} conversion rate  
+• **Group B (Opened 0 Abandon emails):**  
+  ◦ ${ub} users  
+  ◦ ${cb} status changes  
+  ◦ ${pct(crB)} conversion rate  
+**Result:**  
+• Group A’s observed conversion rate (${pct(crA)}) was ${(Math.abs(relLift*100)).toFixed(0)} % ${relLift>=0 ? "higher" : "lower"} than Group B’s conversion rate (${pct(crB)}).  
+• You can be **99 % ${isSig99 ? "confident" : "NOT confident"}** that this result is ${isSig99 ? "a consequence of the changes made with intent and not a result of random chance" : "not statistically significant at the 99% level"}.  
+• **Absolute lift:** ${pct(crB)} − ${pct(crA)} = ${(absLift*100).toFixed(2)} pp  
+• **Relative lift:** (${(absLift*100).toFixed(2)} pp / ${pct(crA)}) × 100 = ${(Math.abs(relLift)*100).toFixed(0)} % uplift`;
+
+  const out = document.getElementById('out');
+  out.textContent = text;
+  document.getElementById('copy').disabled = false;
+};
+
+document.getElementById('copy').onclick = async () => {
+  const text = document.getElementById('out').textContent;
+  await navigator.clipboard.writeText(text);
+  alert('Copied!');
+};
+</script>
+</body>
+</html>
